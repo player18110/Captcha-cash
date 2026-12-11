@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Captcha Cash - Type & Earn Coins</title>
+  <meta name="description" content="Solve captchas and earn reward coins from your mobile browser." />
+  
+  <!-- PASTE GOOGLE SEARCH CONSOLE META TAG BELOW -->
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    body { background: #0f172a; color: #f8fafc; min-height: 100vh; display: flex; justify-content: center; padding: 16px; }
+    .app { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 16px; }
+    .header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px; border-radius: 16px; border: 1px solid #334155; }
+    .title { font-size: 1.1rem; font-weight: 700; color: #38bdf8; }
+    .wallet { background: #0284c7; padding: 8px 14px; border-radius: 99px; font-weight: 700; cursor: pointer; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .stat-card { background: #1e293b; padding: 12px; border-radius: 12px; text-align: center; border: 1px solid #334155; }
+    .stat-val { font-size: 1.4rem; font-weight: 700; color: #4ade80; }
+    .stat-lbl { font-size: 0.8rem; color: #94a3b8; }
+    .card { background: #1e293b; padding: 20px; border-radius: 16px; border: 1px solid #334155; display: flex; flex-direction: column; gap: 14px; }
+    .captcha-box { display: flex; align-items: center; gap: 10px; }
+    .captcha-display { flex: 1; height: 64px; background: #0f172a; border-radius: 10px; border: 1px solid #475569; display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 1.8rem; font-weight: 700; letter-spacing: 6px; color: #38bdf8; user-select: none; text-decoration: line-through; }
+    .refresh-btn { background: #334155; color: #fff; border: none; width: 52px; height: 64px; border-radius: 10px; font-size: 1.4rem; cursor: pointer; }
+    input { width: 100%; padding: 14px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 1.1rem; text-align: center; letter-spacing: 2px; outline: none; }
+    .submit-btn { width: 100%; padding: 14px; border-radius: 10px; border: none; background: #22c55e; color: #052e16; font-weight: 700; font-size: 1rem; cursor: pointer; }
+    .msg { text-align: center; font-size: 0.9rem; min-height: 20px; font-weight: 600; }
+    .success { color: #4ade80; }
+    .error { color: #f87171; }
+    .withdraw-btn { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #38bdf8; background: transparent; color: #38bdf8; font-weight: 600; cursor: pointer; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); justify-content: center; align-items: center; padding: 16px; }
+    .modal-box { background: #1e293b; padding: 20px; border-radius: 16px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; border: 1px solid #475569; }
+    .close-btn { background: #475569; color: #fff; border: none; padding: 10px; border-radius: 8px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="title">Captcha Cash</div>
+      <div class="wallet" onclick="openWithdraw()">🪙 <span id="coins">0</span></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-val" id="solved">0</div>
+        <div class="stat-lbl">Solved</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" id="streak">0</div>
+        <div class="stat-lbl">Streak 🔥</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="captcha-box">
+        <div class="captcha-display" id="captchaText">------</div>
+        <button class="refresh-btn" onclick="generateCaptcha()">↻</button>
+      </div>
+      <input type="text" id="captchaInput" placeholder="Type exact code" autocomplete="off" />
+      <button class="submit-btn" onclick="verifyCaptcha()">Submit & Earn +10 🪙</button>
+      <div class="msg" id="msg"></div>
+    </div>
+
+    <button class="withdraw-btn" onclick="openWithdraw()">Withdraw Coins (Min 1,000 🪙)</button>
+  </div>
+
+  <div class="modal" id="withdrawModal">
+    <div class="modal-box">
+      <h3>Withdraw Balance</h3>
+      <p style="font-size:0.85rem; color:#94a3b8;">Minimum withdrawal is 1,000 coins.</p>
+      <input type="text" id="upiInput" placeholder="Enter UPI ID (e.g. name@upi)" style="letter-spacing:0; font-size:0.95rem;" />
+      <button class="submit-btn" onclick="requestWithdraw()">Request Payout</button>
+      <button class="close-btn" onclick="closeWithdraw()">Close</button>
+    </div>
+  </div>
+
+  <script>
+    var currentCaptcha = "";
+    var coins = 0, solved = 0, streak = 0;
+
+    try {
+      coins = parseInt(localStorage.getItem("coins")) || 0;
+      solved = parseInt(localStorage.getItem("solved")) || 0;
+      streak = parseInt(localStorage.getItem("streak")) || 0;
+    } catch (e) {}
+
+    function updateUI() {
+      document.getElementById("coins").innerText = coins;
+      document.getElementById("solved").innerText = solved;
+      document.getElementById("streak").innerText = streak;
+      try {
+        localStorage.setItem("coins", coins);
+        localStorage.setItem("solved", solved);
+        localStorage.setItem("streak", streak);
+      } catch (e) {}
+    }
+
+    function generateCaptcha() {
+      var chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+      currentCaptcha = "";
+      for (var i = 0; i < 6; i++) {
+        currentCaptcha += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      document.getElementById("captchaText").innerText = currentCaptcha;
+      document.getElementById("captchaInput").value = "";
+    }
+
+    function verifyCaptcha() {
+      var input = document.getElementById("captchaInput").value.trim();
+      var msg = document.getElementById("msg");
+      if (input === currentCaptcha) {
+        coins += 10;
+        solved += 1;
+        streak += 1;
+        msg.className = "msg success";
+        msg.innerText = "Correct! +10 coins added.";
+        updateUI();
+        generateCaptcha();
+      } else {
+        streak = 0;
+        msg.className = "msg error";
+        msg.innerText = "Wrong code. Check capital letters!";
+        updateUI();
+      }
+    }
+
+    function openWithdraw() { document.getElementById("withdrawModal").style.display = "flex"; }
+    function closeWithdraw() { document.getElementById("withdrawModal").style.display = "none"; }
+
+    function requestWithdraw() {
+      var upi = document.getElementById("upiInput").value.trim();
+      if (coins < 1000) return alert("You need at least 1,000 coins to withdraw.");
+      if (upi.indexOf("@") === -1) return alert("Please enter a valid UPI ID.");
+      coins -= 1000;
+      updateUI();
+      closeWithdraw();
+      alert("Withdrawal request submitted for " + upi + "!");
+    }
+
+    updateUI();
+    generateCaptcha();
+  </script>
+</body>
+  </html>
+  
